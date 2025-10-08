@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 
 
-VIDEO_FILE = '1000165416.mp4' 
+VIDEO_FILE = r"video\20251008_01.mp4"
 
 # Faixa 1 (Matizes Baixos, próximos de 0 - vermelho)
 lower_hsv_1 = np.array([0, 100, 100])
@@ -51,3 +51,10 @@ def rastrear_objeto(frame, lower_hsv_1, upper_hsv_1, lower_hsv_2, upper_hsv_2):
     return center, frame
 
 cap = cv2.VideoCapture(VIDEO_FILE)
+
+trajectory_data = [] 
+
+frame_count = 0
+fps = cap.get(cv2.CAP_PROP_FPS)
+
+print(f"FPS do vídeo: {fps}")
