@@ -58,3 +58,38 @@ frame_count = 0
 fps = cap.get(cv2.CAP_PROP_FPS)
 
 print(f"FPS do vídeo: {fps}")
+
+while(cap.isOpened()):
+    ret, frame = cap.read() # Lê o próximo quadro
+    
+    if ret:
+       
+        center, tracked_frame = rastrear_objeto(frame, lower_hsv_1, upper_hsv_1, lower_hsv_2, upper_hsv_2)
+        
+        if center:
+            x, y = center
+            trajectory_data.append([frame_count, x, y])
+        
+        cv2.imshow('1. EXTRAÇÃO - Rastreamento da Barra', tracked_frame)
+
+        frame_count += 1
+        
+        # tempo de espera entre frames
+        if cv2.waitKey(int(1000/fps)) & 0xFF == ord('q'):
+            break
+    else:
+        break
+
+
+cap.release()
+cv2.destroyAllWindows()
+
+
+df_trajectory = pd.DataFrame(trajectory_data, columns=['frame', 'x_pixel', 'y_pixel'])
+
+print("-" * 50)
+print("Fase 1: EXTRAÇÃO CONCLUÍDA")
+print(f"Total de {len(df_trajectory)} pontos de dados extraídos.")
+print("\nPrimeiras 5 Linhas de Dados Brutos (Pixels):")
+print(df_trajectory.head())
+print("-" * 50)
