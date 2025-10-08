@@ -13,3 +13,41 @@ upper_hsv_1 = np.array([10, 255, 255])
 lower_hsv_2 = np.array([160, 100, 100])
 upper_hsv_2 = np.array([179, 255, 255])
 
+def rastrear_objeto(frame, lower_hsv_1, upper_hsv_1, lower_hsv_2, upper_hsv_2):
+    """
+    Rastreia o objeto com base em faixas de cores HSV e retorna o centro (x, y) do objeto.
+    """
+    # 1. Converter para HSV
+    hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+
+    # 2. Criar as máscaras para as duas faixas de vermelho e uni-las
+    mask1 = cv2.inRange(hsv, lower_hsv_1, upper_hsv_1)
+    mask2 = cv2.inRange(hsv, lower_hsv_2, upper_hsv_2)
+    final_mask = cv2.bitwise_or(mask1, mask2)
+    
+    # 3. Aplicar operações morfológicas para limpar a máscara (Filtragem de ruído)
+    final_mask = cv2.erode(final_mask, None, iterations=2) # Diminui o ruído
+    final_mask = cv2.dilate(final_mask, None, iterations=2) # Preenche buracos
+
+    # 4. Encontrar contornos
+    contours, _ = cv2.findContours(final_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+    center = None
+    
+    if len(contours) > 0:
+        # 5. Selecionar o maior contorno (deve ser a anilha/barra)
+        c = max(contours, key=cv2.contourArea)
+        
+        # 6. Calcular o centro de massa do objeto rastreado (Moments)
+        M = cv2.moments(c)
+        if M["m00"] > 0:
+            center_x = int(M["m10"] / M["m00"])
+            center_y = int(M["m01"] / M["m00"])
+            center = (center_x, center_y)
+
+            # Opcional: Desenhar um círculo no centro rastreado para visualização
+            cv2.circle(frame, center, 10, (0, 255, 0), -1) # Círculo verde
+            
+    return center, frame
+
+cap = cv2.VideoCapture(VIDEO_FILE)
