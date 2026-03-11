@@ -1,0 +1,426 @@
+{% extends "base.html" %}
+{% block title %}Nova Sessao{% endblock %}
+
+{% block head_extra %}
+<style>
+  .capture-grid { display:grid; grid-template-columns:1fr 1fr; gap:32px; }
+  @media (max-width:1024px) { .capture-grid { grid-template-columns:1fr; } }
+
+  /* ROI canvas sobreposto ao vídeo */
+  .live-preview-wrapper {
+    position:relative; border-radius:8px; overflow:hidden;
+    background:#000; aspect-ratio:16/9;
+  }
+  .live-preview-wrapper video {
+    width:100%; height:100%; object-fit:cover; display:block;
+  }
+  #live-roi-canvas {
+    position:absolute; top:0; left:0; width:100%; height:100%;
+    cursor:crosshair; pointer-events:auto;
+  }
+  .rec-overlay {
+    position:absolute; top:12px; left:12px;
+    display:flex; gap:12px; align-items:center;
+    background:rgba(0,0,0,0.65); padding:6px 12px;
+    border-radius:6px; font-family:'JetBrains Mono',monospace;
+    font-size:13px; color:white;
+  }
+  .rec-badge { color:#ff2d2d; font-weight:700; animation:blink 1s step-end infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+  .roi-instruction {
+    display:flex; align-items:center; gap:10px; padding:10px 14px;
+    background:rgba(232,255,0,0.08); border:1px solid rgba(232,255,0,0.3);
+    border-radius:6px; margin-bottom:10px; font-size:12px; color:var(--accent);
+  }
+
+  /* Upload ROI canvas */
+  #file-roi-canvas { width:100%; border-radius:6px; display:block; background:#000; }
+
+  .btn-large { padding:14px 32px; font-size:15px; letter-spacing:1px; }
+  .btn-danger { background:#ff2d2d; color:#fff; border:none; }
+  .btn-danger:hover { background:#e02020; }
+
+  .realtime-preview-wrapper { position:relative; background:#000; border-radius:8px; overflow:hidden; }
+  #realtime-progress-bar-wrap {
+    position:absolute; bottom:0; left:0; right:0; height:6px;
+    background:rgba(0,0,0,0.5); display:flex; align-items:center;
+  }
+  #realtime-progress-bar { height:100%; background:var(--accent); transition:width .3s ease; width:0%; }
+  #realtime-progress-label {
+    position:absolute; right:8px; font-size:9px; color:var(--accent);
+    font-family:'JetBrains Mono',monospace;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">NOVA <span>SESSAO</span></h1>
+    <p class="page-subtitle">Configure a analise e inicie o rastreio da barra</p>
+  </div>
+</div>
+
+<div class="page-body">
+  <form id="capture-form" enctype="multipart/form-data">
+    <div class="capture-grid">
+
+      <!-- ── Coluna Esquerda: configurações ── -->
+      <div>
+
+        <!-- A: Fonte de vídeo -->
+        <div class="card card-accent mb-24">
+          <div class="label-xs mb-16">A — Fonte de Video</div>
+
+          <div class="form-group">
+            <label class="form-label">Fonte <span class="required">*</span></label>
+            <select class="form-control" id="source-type" name="source_type" onchange="onSourceChange()">
+              <option value="file">Upload de arquivo (.mp4 .avi .mov)</option>
+              <option value="webcam">Webcam (ao vivo)</option>
+            </select>
+          </div>
+
+          <!-- Upload zone -->
+          <div id="upload-zone" class="form-group" style="margin-bottom:0">
+            <div class="drop-zone" id="drop-zone"
+                 onclick="document.getElementById('video-file').click()">
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none"
+                   stroke="currentColor" stroke-width="1.5">
+                <path d="M15 10l-4 4-4-4M11 14V3"/>
+                <path d="M20 21H4a2 2 0 01-2-2V5a2 2 0 012-2h16a2 2 0 012 2v14a2 2 0 01-2 2z"/>
+              </svg>
+              <div class="drop-text">
+                <strong>Clique ou arraste o video aqui</strong><br>
+                <span id="file-name-display">MP4, AVI, MOV</span>
+              </div>
+            </div>
+            <input type="file" id="video-file" name="video_file"
+                   accept=".mp4,.avi,.mov,.mkv" style="display:none"
+                   onchange="onFileSelected(this)">
+          </div>
+
+          <!-- Webcam zone: seletor de câmera (sempre visível quando webcam ativo) -->
+          <div id="webcam-zone" style="display:none;margin-top:12px">
+            <div class="form-group" style="margin-bottom:0">
+              <label class="form-label">Câmera</label>
+              <select class="form-control mb-8" id="camera-select" name="camera_id">
+                <option value="">-- ative a câmera primeiro --</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- B: Movimento e Carga -->
+        <div class="card card-blue mb-24">
+          <div class="label-xs mb-16">B — Movimento e Carga</div>
+
+          <div class="form-group">
+            <label class="form-label">Movimento <span class="required">*</span></label>
+            <select class="form-control" id="movement-select" name="movement"
+                    onchange="onMovementChange()">
+              <option value="">-- Selecione --</option>
+              {% for group, moves in movements.items() %}
+                <optgroup label="{{ group }}">
+                  {% for m in moves %}
+                    <option value="{{ m }}">{{ m }}</option>
+                  {% endfor %}
+                </optgroup>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Peso na barra (kg) <span class="required">*</span></label>
+            <input type="number" class="form-control" id="weight-input" name="weight_kg"
+                   value="0" min="0" step="0.5" style="max-width:140px"
+                   oninput="updateTotalWeight()">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Peso da barra (kg)</label>
+            <input type="number" class="form-control" id="bar-weight"
+                   value="{{ default_bar_weight }}" min="0" step="0.5" style="max-width:100px"
+                   oninput="updateTotalWeight()">
+          </div>
+
+          <div class="form-group" style="margin-bottom:0">
+            <label class="form-label">Placas olimpicas (pares)</label>
+            <div class="plate-grid" id="plate-grid">
+              {% for plate in plates %}
+              <label class="plate-toggle" data-kg="{{ plate }}">
+                <input type="checkbox" style="display:none">
+                2x {{ plate }}kg
+              </label>
+              {% endfor %}
+            </div>
+            <div class="form-hint mt-8">
+              Total: <strong class="text-accent" id="total-weight-display">0</strong> kg
+            </div>
+          </div>
+        </div>
+
+        <!-- C: Config técnica -->
+        <div class="card mb-24">
+          <div class="label-xs mb-16">C — Configuracao Tecnica</div>
+          <div class="form-group">
+            <label class="form-label">FPS da Camera</label>
+            <div class="slider-wrapper">
+              <input type="range" id="fps-slider" min="0" max="3" step="1" value="1"
+                     oninput="onFpsChange(this.value)">
+              <div class="slider-value" id="fps-display">60 fps</div>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Tamanho do marcador ArUco (cm)</label>
+            <input type="number" class="form-control" id="marker-size" name="marker_size_cm"
+                   value="5" min="1" max="50" step="0.5" style="max-width:120px">
+          </div>
+          <div class="form-group" style="margin-bottom:0">
+            <label class="form-label">ID do marcador ArUco</label>
+            <input type="number" class="form-control" name="marker_id"
+                   value="0" min="0" max="49" style="max-width:100px">
+          </div>
+        </div>
+
+        <!-- D: Atleta / Notas -->
+        <div class="card mb-24">
+          <div class="form-group">
+            <label class="form-label">Atleta / Identificacao</label>
+            <input type="text" class="form-control" name="athlete"
+                   placeholder="Ex: Joao Silva (opcional)">
+          </div>
+          <div class="form-group" style="margin-bottom:0">
+            <label class="form-label">Observacoes</label>
+            <textarea class="form-control" name="notes" rows="3"
+                      placeholder="Notas sobre o treino..."></textarea>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ── Coluna Direita: preview + estados da webcam + progress ── -->
+      <div>
+
+        <!-- =================== ESTADOS DA WEBCAM =================== -->
+        <div id="webcam-states" style="display:none">
+
+          <!-- ESTADO 0: câmera inativa -->
+          <div id="state-camera-off" class="card card-accent mb-24">
+            <div class="label-xs mb-16">Pre-visualizacao</div>
+            <div style="display:flex;flex-direction:column;align-items:center;
+                        justify-content:center;min-height:180px;gap:16px">
+              <svg width="48" height="48" viewBox="0 0 24 24" fill="none"
+                   stroke="#888899" stroke-width="1.5">
+                <path d="M23 7l-7 5 7 5V7z"/>
+                <rect x="1" y="5" width="15" height="14" rx="2"/>
+              </svg>
+              <p class="text-dim" style="font-size:12px;text-align:center">
+                Clique abaixo para ativar a câmera e selecionar o marcador ArUco
+              </p>
+              <button type="button" class="btn btn-primary btn-large" id="btn-activate-camera"
+                      onclick="activateCamera()">
+                📷 Ativar Câmera
+              </button>
+            </div>
+          </div>
+
+          <!-- ESTADO 1: câmera ativa, aguardando seleção de ROI -->
+          <div id="state-select-roi" class="card card-accent mb-24" style="display:none">
+            <div class="label-xs mb-8">1 — Selecione o Marcador ArUco</div>
+            <div class="roi-instruction" id="roi-live-instruction">
+              Clique sobre a tag ArUco no feed ao vivo para otimizar o rastreamento
+            </div>
+            <div class="live-preview-wrapper mb-12">
+              <video id="webcam-live" autoplay playsinline muted></video>
+              <canvas id="live-roi-canvas"></canvas>
+            </div>
+            <div id="roi-live-status" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+              <span id="roi-live-badge-waiting" class="badge"
+                    style="background:rgba(232,255,0,0.1);border:1px solid rgba(232,255,0,0.3);color:var(--accent)">
+                🎯 Clique na tag ArUco
+              </span>
+              <span id="roi-live-badge-ok" class="badge badge-ok" style="display:none">
+                ✓ Tag selecionada
+              </span>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-redo-live-roi"
+                      style="display:none" onclick="redoLiveROI()">↺ Refazer</button>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-large" id="btn-start-recording"
+                      disabled onclick="startRecording()">
+                ▶ INICIAR GRAVAÇÃO
+              </button>
+              <button type="button" class="btn btn-ghost" onclick="skipLiveROI()">
+                Pular (auto)
+              </button>
+            </div>
+          </div>
+
+          <!-- ESTADO 2: gravando -->
+          <div id="state-recording" class="card card-accent mb-24" style="display:none">
+            <div class="label-xs mb-8">2 — Gravando...</div>
+            <div class="live-preview-wrapper mb-12">
+              <video id="webcam-live-rec" autoplay playsinline muted></video>
+              <div class="rec-overlay">
+                <span class="rec-badge">● REC</span>
+                <span id="recording-timer">00:00</span>
+              </div>
+            </div>
+            <button type="button" class="btn btn-danger btn-large" id="btn-stop-recording"
+                    style="width:100%;justify-content:center" onclick="stopRecording()">
+              ⏹ PARAR GRAVAÇÃO
+            </button>
+          </div>
+
+          <!-- ESTADO 3: gravação concluída -->
+          <div id="state-recording-done" class="card card-accent mb-24" style="display:none">
+            <div class="label-xs mb-8">3 — Confirmar Gravação</div>
+            <video id="recording-preview" controls
+                   style="width:100%;border-radius:6px;background:#000;margin-bottom:8px;"></video>
+            <p id="recording-duration" class="text-dim" style="font-size:11px;margin-bottom:12px;"></p>
+
+            <!-- ROI via primeiro frame do vídeo gravado -->
+            <div id="recording-roi-section" style="display:none;margin-bottom:12px">
+              <div class="roi-instruction">Confirme a posição da tag ArUco (herdada da gravação ao vivo)</div>
+              <canvas id="file-roi-canvas" style="display:none"></canvas>
+            </div>
+
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-ghost" id="btn-rerecord" onclick="reRecord()">
+                ↺ Regravar
+              </button>
+              <button type="button" class="btn btn-primary" id="btn-confirm-recording"
+                      style="flex:1;justify-content:center" onclick="confirmRecordingAndAnalyze()">
+                ✓ Confirmar e Analisar
+              </button>
+            </div>
+          </div>
+
+        </div>
+        <!-- =================== FIM ESTADOS WEBCAM =================== -->
+
+        <!-- Preview de arquivo (source=file) -->
+        <div id="preview-area" class="card card-accent mb-24">
+          <div class="label-xs mb-16">Pre-visualizacao</div>
+
+          <!-- Vídeo do arquivo -->
+          <div id="preview-file" style="display:none">
+            <video id="video-thumb"
+                   style="width:100%;border-radius:6px;max-height:240px;
+                          object-fit:contain;background:#000"
+                   muted preload="metadata"></video>
+          </div>
+
+          <!-- Empty state -->
+          <div id="preview-empty" class="empty-state" style="padding:40px">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none"
+                 stroke="currentColor" stroke-width="1">
+              <rect x="2" y="2" width="20" height="20" rx="3"/>
+              <path d="M9 9l6 6M15 9l-6 6"/>
+            </svg>
+            <p class="text-dim mt-8" style="font-size:12px">Selecione um arquivo de video</p>
+          </div>
+
+          <!-- ROI de arquivo (canvas do primeiro frame) -->
+          <div id="roi-section" style="display:none;margin-top:16px">
+            <div class="label-xs mb-8">Selecao de ROI — clique na tag ArUco</div>
+            <div class="roi-instruction" id="roi-instruction">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                   stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>
+              </svg>
+              Clique sobre o marcador ArUco para otimizar o rastreamento.
+              Ou clique em "Pular" para deteccao automatica.
+            </div>
+            <canvas id="roi-canvas"></canvas>
+            <div class="roi-actions" style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-redo-roi"
+                      disabled onclick="redoROI()">↺ Refazer</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-confirm-roi"
+                      disabled onclick="confirmROI()">Confirmar ROI</button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="skipROI()">Pular (auto)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── Botão Iniciar (upload) + Progresso ── -->
+        <div id="upload-submit-area">
+          <button type="submit" class="btn btn-primary btn-lg" id="start-btn"
+                  style="width:100%;justify-content:center" disabled>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M8 5v14l11-7z"/>
+            </svg>
+            INICIAR ANALISE
+          </button>
+          <div class="form-hint mt-8 text-dim" style="text-align:center" id="start-hint">
+            Configure fonte, movimento e peso para continuar
+          </div>
+        </div>
+
+        <!-- Progresso (SSE) -->
+        <div id="progress-area" style="display:none;margin-top:24px">
+          <div class="flex justify-between mb-8">
+            <span class="label-xs">Processando...</span>
+            <span class="label-xs" id="progress-pct">0%</span>
+          </div>
+          <div class="progress-bar-container">
+            <div class="progress-bar" id="progress-bar" style="width:0%"></div>
+          </div>
+          <div class="terminal-log mt-16" id="terminal-log">
+            <div class="log-line">-- aguardando inicio --</div>
+          </div>
+        </div>
+
+        <!-- Análise em Tempo Real -->
+        <div id="realtime-section" class="hidden" style="margin-top:24px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <span class="label-xs">ANÁLISE EM TEMPO REAL</span>
+            <span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--accent)">
+              Reps: <strong id="rt-rep-count">0</strong>
+            </span>
+          </div>
+          <div class="realtime-preview-wrapper mb-12">
+            <img id="realtime-preview-img" alt="Frame de análise"
+                 style="width:100%;border-radius:8px;background:#000;min-height:160px;
+                        display:block;object-fit:contain;">
+            <div id="realtime-progress-bar-wrap">
+              <div id="realtime-progress-bar"></div>
+              <span id="realtime-progress-label">0%</span>
+            </div>
+          </div>
+          <div style="margin-top:8px;">
+            <span class="label-xs" style="display:block;margin-bottom:4px;">VELOCIDADE — AO VIVO</span>
+            <div id="realtime-velocity-chart" style="height:120px;"></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </form>
+</div>
+
+<!-- Camera Permission Modal -->
+<div class="modal-backdrop" id="camera-permission-modal">
+  <div class="modal">
+    <div class="modal-title" style="color:var(--accent)">Permissao de Camera</div>
+    <div class="modal-body">
+      <p style="margin-bottom:12px">O navegador bloqueou o acesso a camera. Para continuar:</p>
+      <ol style="font-size:13px;color:var(--text-dim);padding-left:20px;line-height:2.2">
+        <li>Clique no <strong style="color:var(--text-primary)">ícone de câmera ou cadeado</strong> na barra do navegador</li>
+        <li>Selecione <strong style="color:var(--text-primary)">Permitir</strong></li>
+        <li>Clique em <strong style="color:var(--text-primary)">Tentar Novamente</strong></li>
+      </ol>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeCameraPermissionModal()">Fechar</button>
+      <button class="btn btn-primary"
+              onclick="closeCameraPermissionModal(); activateCamera();">Tentar Novamente</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/capture.js') }}"></script>
+{% endblock %}

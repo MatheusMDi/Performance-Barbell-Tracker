@@ -1,0 +1,507 @@
+{% extends "base.html" %}
+{% block title %}Guia de Uso{% endblock %}
+
+{% block head_extra %}
+<style>
+  .guide-table { width:100%; border-collapse:collapse; font-size:12px; margin:12px 0; }
+  .guide-table th { background:var(--bg-panel); padding:8px 12px; text-align:left; font-size:10px; letter-spacing:1px; text-transform:uppercase; color:var(--text-dim); border:1px solid var(--border); }
+  .guide-table td { padding:8px 12px; border:1px solid var(--border); color:var(--text-dim); }
+  .guide-table td:first-child { color:var(--accent); font-family:var(--font-display); font-size:16px; font-weight:700; }
+  .movement-card { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-md); padding:16px; margin-bottom:12px; }
+  .movement-card h4 { font-family:var(--font-display); font-size:20px; font-weight:800; color:var(--accent); margin-bottom:8px; }
+  .movement-card p  { font-size:12px; color:var(--text-dim); margin-bottom:6px; }
+  .movement-card .vel-ref { font-family:var(--font-display); font-size:16px; color:var(--accent-blue); }
+  .light-card { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-md); padding:16px; margin-bottom:12px; }
+  .light-card h4 { font-size:14px; font-weight:700; margin-bottom:8px; }
+  .light-ok   { border-left:3px solid var(--success); }
+  .light-warn { border-left:3px solid #f5a623; }
+  .light-bad  { border-left:3px solid var(--accent-red); }
+  .light-card ul { list-style:none; padding:0; }
+  .light-card li { font-size:12px; color:var(--text-dim); padding:3px 0; display:flex; gap:8px; }
+  .checklist-item { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid rgba(42,42,48,0.5); }
+  .checklist-item:last-child { border-bottom:none; }
+  .checklist-item label { font-size:12px; color:var(--text-primary); cursor:pointer; }
+  .yt-playlist-card { display:flex; align-items:center; gap:20px; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-md); padding:20px 24px; text-decoration:none; transition:border-color .2s, background .2s; margin-bottom:16px; }
+  .yt-playlist-card:hover { border-color:#ff0000; background:rgba(255,0,0,0.06); }
+  .yt-icon { color:#ff0000; flex-shrink:0; }
+  .yt-info { flex:1; }
+  .yt-title { font-family:var(--font-display); font-size:20px; font-weight:800; color:var(--text-primary); margin-bottom:4px; }
+  .yt-meta { font-size:11px; color:var(--text-dim); letter-spacing:.5px; margin-bottom:8px; }
+  .yt-cta { font-size:12px; color:#ff4444; font-weight:700; letter-spacing:.5px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">GUIA DE <span>USO</span></h1>
+    <p class="page-subtitle">Manual técnico completo para configuração e análise VBT</p>
+  </div>
+</div>
+
+<div class="page-body">
+  <div class="guide-layout">
+
+    <!-- ── TOC ── -->
+    <nav class="guide-toc">
+      <div class="label-xs mb-8">Seções</div>
+      <a href="#sec-marker" class="active">1. Gerando o Marcador</a>
+      <a href="#sec-position">2. Posicionamento</a>
+      <a href="#sec-camera">3. Setup da Câmera</a>
+      <a href="#sec-lighting">4. Iluminação</a>
+      <a href="#sec-capture">5. Criando uma Sessão</a>
+      <a href="#sec-charts">6. Entendendo os Gráficos</a>
+      <a href="#sec-compare">7. Comparando Sessões</a>
+      <a href="#sec-movements">8. Movimentos LPO</a>
+      <a href="#sec-videos">9. Vídeos de Referência</a>
+      <a href="#sec-troubleshoot">10. Solução de Problemas</a>
+    </nav>
+
+    <!-- ── Conteúdo ── -->
+    <div>
+
+      <!-- SEÇÃO 1: Marcador -->
+      <section class="guide-section" id="sec-marker">
+        <h2>1. Gerando o Marcador ArUco</h2>
+        <p>O ArUco é um sistema de marcadores fiduciários — quadrados pretos com padrão binário — reconhecidos pelo OpenCV com alta precisão mesmo em movimento. O BarTrack usa o dicionário <strong style="color:var(--accent)">4×4_50</strong>, que oferece 50 IDs únicos.</p>
+
+        <div class="guide-tip">
+          <strong>Como gerar:</strong><br>
+          Execute no terminal a partir da raiz do projeto:
+          <pre style="margin-top:8px">python utils/generate_marker.py --id 0 --size 300</pre>
+          Ou <a href="/guide/api/marker/download?id=0&size=400" class="text-accent" download>baixe o marcador ID 0 (400px)</a> diretamente.
+        </div>
+
+        <h3 style="font-family:var(--font-display);font-size:22px;margin:20px 0 12px;color:var(--text-primary)">Recomendações de Impressão</h3>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+          <div class="light-card light-ok">
+            <h4 style="color:var(--success)">✓ Fazer</h4>
+            <ul>
+              <li><span>✓</span> Imprimir em papel fosco (glossy causa reflexo)</li>
+              <li><span>✓</span> Tamanho mínimo 5×5cm — ideal 8×8cm para câmeras distantes</li>
+              <li><span>✓</span> Usar impressora laser (bordas mais nítidas)</li>
+              <li><span>✓</span> Plastificar para resistir ao suor</li>
+              <li><span>✓</span> Verificar bordas brancas ao redor do marcador</li>
+            </ul>
+          </div>
+          <div class="light-card light-bad">
+            <h4 style="color:var(--accent-red)">✗ Evitar</h4>
+            <ul>
+              <li><span>✗</span> Dobrar ou amassar o marcador</li>
+              <li><span>✗</span> Colocar em superfície curva</li>
+              <li><span>✗</span> Papel brilhante (reflexo)</li>
+              <li><span>✗</span> Tamanho abaixo de 4×4cm</li>
+              <li><span>✗</span> Plastificado com bolhas de ar</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <div class="separator"></div>
+
+      <!-- SEÇÃO 2: Posicionamento -->
+      <section class="guide-section" id="sec-position">
+        <h2>2. Posicionamento do Marcador na Barra</h2>
+
+        <div class="movement-card">
+          <h4>Movimentos com Barra Horizontal</h4>
+          <p><em>Back Squat, Deadlift, Press, Bench Press, Thruster...</em></p>
+          <p>Centralize o marcador na parte frontal da coleira da barra. A câmera deve ficar no nível da cintura do atleta. O marcador deve ser visível em <strong style="color:var(--accent)">toda a amplitude</strong> do movimento sem girar mais de ~30° do plano da câmera.</p>
+        </div>
+
+        <div class="movement-card">
+          <h4>Movimentos Olímpicos</h4>
+          <p><em>Clean, Snatch, Jerk, Power Clean, Power Snatch...</em></p>
+          <p>Marcador na coleira lateral direita da barra. Para o Snatch, enquadre da posição de solo até overhead completo. Atenção: no Clean, o marcador pode ser ocultado momentaneamente pelos cotovelos no rack — isso é normal e o tracker interpola.</p>
+          <div class="guide-tip" style="margin-top:8px">Tip: use marcador ID 0 na barra e ID 1 fixo no chão como referência de escala.</div>
+        </div>
+
+        <div class="movement-card">
+          <h4>Movimentos Unilaterais</h4>
+          <p>Não recomendado para análise atual — o tracker assume trajetória 2D no plano lateral. Suporte planejado para versão futura.</p>
+        </div>
+      </section>
+
+      <div class="separator"></div>
+
+      <!-- SEÇÃO 3: Câmera -->
+      <section class="guide-section" id="sec-camera">
+        <h2>3. Setup da Câmera</h2>
+
+        <div class="card mb-16" id="camera-checklist">
+          <div class="label-xs mb-12">Checklist de Configuração (salvo automaticamente)</div>
+          {% set checks = [
+            ('cam_90deg', 'Câmera posicionada a 90° lateral do atleta'),
+            ('cam_fixed', 'Câmera fixa em tripé ou superfície estável'),
+            ('cam_dist', 'Distância câmera-barra: entre 2m e 5m'),
+            ('cam_frame', 'Enquadramento: barra visível em 100% da amplitude + margem'),
+            ('cam_manual', 'Câmera no modo manual (sem auto-foco, sem estabilização ótica)'),
+            ('cam_res', 'Resolução mínima: 1080p'),
+            ('cam_fps', 'FPS: mínimo 60fps (120fps+ para olímpicos)'),
+            ('cam_fmt', 'Formato: MP4 H.264 ou MOV'),
+          ] %}
+          {% for key, label in checks %}
+          <div class="checklist-item">
+            <input type="checkbox" id="chk-{{ key }}"
+                   onchange="saveCheck('{{ key }}', this.checked)"
+                   style="width:16px;height:16px;accent-color:var(--accent);cursor:pointer">
+            <label for="chk-{{ key }}">{{ label }}</label>
+          </div>
+          {% endfor %}
+        </div>
+
+        <h3 style="font-family:var(--font-display);font-size:22px;margin:20px 0 12px;color:var(--text-primary)">FPS vs Precisão</h3>
+        <table class="guide-table">
+          <thead>
+            <tr><th>FPS</th><th>Resolução Temporal</th><th>Recomendado para</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>30</td><td style="color:var(--text-dim)">33ms/frame</td><td style="color:var(--text-dim)">Squats, Deadlifts lentos</td></tr>
+            <tr><td>60</td><td style="color:var(--text-dim)">16ms/frame</td><td style="color:var(--text-dim)">Press, WODs, Thrusters</td></tr>
+            <tr><td>120</td><td style="color:var(--text-dim)">8ms/frame</td><td style="color:var(--text-dim)">Power Clean, Jerk</td></tr>
+            <tr><td>240</td><td style="color:var(--text-dim)">4ms/frame</td><td style="color:var(--text-dim)">Snatch, velocidades &gt;1m/s</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <div class="separator"></div>
+
+      <!-- SEÇÃO 4: Iluminação -->
+      <section class="guide-section" id="sec-lighting">
+        <h2>4. Iluminação</h2>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">
+          <div class="light-card light-ok">
+            <h4 style="color:var(--success)">Ideal</h4>
+            <ul>
+              <li><span>✅</span> Luz lateral difusa (janela grande ou softbox)</li>
+              <li><span>✅</span> Iluminação uniforme sem sombras fortes</li>
+              <li><span>✅</span> Temperatura ~5500K (luz do dia)</li>
+            </ul>
+          </div>
+          <div class="light-card light-warn">
+            <h4 style="color:#f5a623">Funciona mas atenção</h4>
+            <ul>
+              <li><span>⚠️</span> Luz artificial do teto</li>
+              <li><span>⚠️</span> Luz do sol direta (saturação)</li>
+              <li><span>⚠️</span> Mix de fontes de luz</li>
+            </ul>
+          </div>
+          <div class="light-card light-bad">
+            <h4 style="color:var(--accent-red)">Evitar</h4>
+            <ul>
+              <li><span>❌</span> Contraluz (câmera → janela)</li>
+              <li><span>❌</span> Lâmpadas fluorescentes piscando</li>
+              <li><span>❌</span> Ambiente muito escuro</li>
+              <li><span>❌</span> Reflexo no marcador plastificado</li>
+            </ul>
+          </div>
+        </div>
+        <div class="guide-tip mt-16">
+          Se o marcador plastificado causar reflexo, incline-o levemente (5–10°) em relação ao plano da câmera.
+        </div>
+      </section>
+
+      <div class="separator"></div>
+
+      <!-- SEÇÃO 5: Criando uma Sessão -->
+      <section class="guide-section" id="sec-capture">
+        <h2>5. Criando uma Sessão</h2>
+
+        <p>Existem duas formas de criar uma sessão no BarTrack:</p>
+
+        <div class="movement-card">
+          <h4>Upload de Vídeo (recomendado)</h4>
+          <p>Grave o movimento com sua câmera, transfira o arquivo para o computador e envie pelo formulário de nova sessão. Suporte a .mp4, .mov, .avi.</p>
+          <div class="guide-tip" style="margin-top:8px;">
+            <strong>Dica:</strong> vídeos em H.264 têm melhor compatibilidade. Se usar iPhone, exporte em "Mais Compatível" nas configurações da câmera.
+          </div>
+        </div>
+
+        <div class="movement-card">
+          <h4>Gravação ao Vivo com Webcam</h4>
+          <p>Use a câmera do computador ou webcam USB diretamente no BarTrack:</p>
+          <ol style="padding-left:20px;font-size:12px;color:var(--text-dim);line-height:2;">
+            <li><strong style="color:var(--text-primary)">Ativar câmera</strong> — clicar em "Ativar câmera" e conceder permissão no browser</li>
+            <li><strong style="color:var(--text-primary)">Selecionar ROI</strong> — clicar na tag ArUco no feed ao vivo para definir a região de interesse</li>
+            <li><strong style="color:var(--text-primary)">Iniciar gravação</strong> — clicar em ▶ Iniciar Gravação e executar o movimento</li>
+            <li><strong style="color:var(--text-primary)">Parar e confirmar</strong> — clicar em ⏹ Parar → revisar preview → Confirmar e Analisar</li>
+          </ol>
+        </div>
+      </section>
+
+      <div class="separator"></div>
+
+      <!-- SEÇÃO 6: Gráficos -->
+      <section class="guide-section" id="sec-charts">
+        <h2>6. Entendendo os Gráficos da Sessão</h2>
+
+        <p>A página de sessão tem 4 abas. Os gráficos são interativos — filtre por reps usando os chips no topo da aba Métricas.</p>
+
+        <div class="movement-card">
+          <h4>Timeline de Velocidade</h4>
+          <p>Velocidade frame a frame ao longo de toda a sessão. Cada repetição tem uma região de fundo colorida. Use para ver queda de velocidade entre reps e identificar o ponto de fadiga.</p>
+        </div>
+
+        <div class="movement-card">
+          <h4>Velocidade Pico por Rep</h4>
+          <p>Barras coloridas por zona VBT. A linha tracejada vermelha é a tendência linear — inclinação negativa indica fadiga acumulada ao longo da série.</p>
+        </div>
+
+        <div class="movement-card">
+          <h4>Amplitude de Movimento</h4>
+          <p>Distância vertical total percorrida. Barras verdes = acima da média da sessão; amarelas = próximo; vermelhas = abaixo de 80% da média. Queda progressiva indica fadiga postural.</p>
+        </div>
+
+        <div class="movement-card">
+          <h4>Desvio Lateral</h4>
+          <p>Desvio padrão da posição horizontal (X) da barra. A linha verde em 15mm e a vermelha em 25mm são os limiares de referência. Valores crescentes indicam assimetria por fadiga.</p>
+        </div>
+
+        <div class="movement-card">
+          <h4>Trajetória — Reps Sobrepostas</h4>
+          <p>Caminho 2D da barra em cada rep. O eixo X é horizontal (cm) e Y é vertical (cm). Reps próximas umas das outras indicam técnica consistente. A linha em X=0 é a referência vertical ideal.</p>
+        </div>
+
+        <div class="movement-card">
+          <h4>Fases de Movimento</h4>
+          <p>Barras agrupadas: amarelo = velocidade concêntrica (fase de força), azul = velocidade excêntrica (fase de controle). Se excêntrico for zero, o movimento foi detectado apenas na fase de subida.</p>
+        </div>
+      </section>
+
+      <div class="separator"></div>
+
+      <!-- SEÇÃO 7: Comparativo -->
+      <section class="guide-section" id="sec-compare">
+        <h2>7. Comparando Sessões</h2>
+
+        <p>A página de Comparativo permite sobrepor até 6 sessões e analisar progressão.</p>
+
+        <div class="movement-card">
+          <h4>Como adicionar sessões</h4>
+          <p>Clique em <strong style="color:var(--accent)">+ Adicionar sessão</strong> e selecione da lista. Cada sessão recebe uma cor única. Para remover, clique no ✕ do chip.</p>
+        </div>
+
+        <div class="movement-card">
+          <h4>Aba Métricas — Normalização</h4>
+          <p>Ative "Normalizar por Rep 1" para ver queda relativa (Rep 1 = 100%). Útil para comparar sessões com cargas diferentes — foca na resistência à fadiga, não no valor absoluto.</p>
+          <div class="guide-tip" style="margin-top:8px;">
+            Dica: compare a mesma carga em datas diferentes para ver evolução de força ao longo do tempo.
+          </div>
+        </div>
+
+        <div class="movement-card">
+          <h4>Radar de Performance</h4>
+          <p>6 eixos normalizados: V.Pico, V.Média, V.Concêntrica, Amplitude, Controle Excêntrico e Precisão (desvio invertido). Área maior = melhor desempenho geral. Use para identificar pontos fracos.</p>
+        </div>
+
+        <div class="movement-card">
+          <h4>Aba Trajetória</h4>
+          <p>Sobreposição das trajetórias de todas as sessões. Selecione uma rep específica no filtro para ver apenas aquela rep em cada sessão — útil para comparar padrão técnico.</p>
+        </div>
+      </section>
+
+      <div class="separator"></div>
+
+      <!-- SEÇÃO 8: Movimentos -->
+      <section class="guide-section" id="sec-movements">
+        <h2>8. Referência de Movimentos LPO</h2>
+
+        <div class="movement-card">
+          <h4>Snatch (Arranco)</h4>
+          <p><strong>Câmera:</strong> lateral esquerda ou direita | <strong>Enquadramento:</strong> chão até overhead completo</p>
+          <p><strong>Trajetória ideal:</strong> leve "S" invertido — barra passa perto do corpo durante o pull, sobe verticalmente e termina levemente à frente overhead</p>
+          <p><strong>O que observar:</strong> se a barra sai muito à frente no pull inicial (ineficiência técnica)</p>
+          <p><strong>Velocidade ref. 70%:</strong> <span class="vel-ref">0.8–1.1 m/s</span> na segunda puxada</p>
+        </div>
+
+        <div class="movement-card">
+          <h4>Clean (Arremesso)</h4>
+          <p><strong>Câmera:</strong> lateral | <strong>Enquadramento:</strong> chão até altura dos ombros</p>
+          <p><strong>Trajetória ideal:</strong> linha quase vertical com leve curva no rack (recebimento)</p>
+          <p><strong>O que observar:</strong> desvio lateral excessivo no recebimento indica instabilidade no rack</p>
+          <p><strong>Velocidade ref. 70%:</strong> <span class="vel-ref">0.9–1.2 m/s</span> na extensão</p>
+        </div>
+
+        <div class="movement-card">
+          <h4>Jerk (Push/Split)</h4>
+          <p><strong>Câmera:</strong> lateral | <strong>Fases:</strong> dip (descida), drive (extensão), catch (recebimento)</p>
+          <p><strong>Trajetória ideal:</strong> linha vertical durante o drive, estabilização overhead</p>
+          <p><strong>Velocidade ref. 70%:</strong> <span class="vel-ref">1.0–1.4 m/s</span> na fase de drive</p>
+        </div>
+
+        <div class="movement-card">
+          <h4>Back Squat</h4>
+          <p><strong>Câmera:</strong> 90° lateral | <strong>Enquadramento:</strong> topo até posição baixa + margem</p>
+          <p><strong>Trajetória ideal:</strong> linha quase vertical — desvio lateral &gt;20mm indica assimetria</p>
+          <p><strong>Velocidade ref. 70%:</strong> <span class="vel-ref">0.4–0.6 m/s</span> fase concêntrica</p>
+        </div>
+
+        <div class="movement-card">
+          <h4>Deadlift</h4>
+          <p><strong>Câmera:</strong> lateral | <strong>Trajetória ideal:</strong> linha vertical próxima ao corpo</p>
+          <p><strong>O que observar:</strong> barra afastando do corpo indica técnica deficiente (lombar em risco)</p>
+          <p><strong>Velocidade ref. 70%:</strong> <span class="vel-ref">0.35–0.55 m/s</span></p>
+        </div>
+
+        <div class="movement-card">
+          <h4>Push Press / Strict Press</h4>
+          <p><strong>Câmera:</strong> lateral ou levemente frente-lateral</p>
+          <p><strong>Trajetória ideal:</strong> linha vertical pura — barra indo à frente indica fraqueza de tríceps/deltoide</p>
+          <p><strong>Velocidade ref. 70%:</strong> <span class="vel-ref">0.4–0.7 m/s</span> (strict) · <span class="vel-ref">0.7–1.0 m/s</span> (push)</p>
+        </div>
+      </section>
+
+      <div class="separator"></div>
+
+      <!-- SEÇÃO 9: Vídeos de Referência -->
+      <section class="guide-section" id="sec-videos">
+        <h2>9. Vídeos de Referência</h2>
+
+        <p>Playlist oficial com demonstrações dos movimentos olímpicos fundamentais usados no CrossFit. Use como referência visual para setup de câmera, análise de trajetória e comparação técnica.</p>
+
+        <a class="yt-playlist-card" href="https://youtube.com/playlist?list=PLdWvFCOAvyr3EWQhtfcEMd3DVM5sJdPL4&si=9tFAoe9pVFvymseJ" target="_blank" rel="noopener">
+          <div class="yt-icon">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="36" height="36">
+              <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
+            </svg>
+          </div>
+          <div class="yt-info">
+            <div class="yt-title">CrossFit Essentials — Playlist Oficial</div>
+            <div class="yt-meta">YouTube · Movimentos Olímpicos · Snatch · Clean &amp; Jerk · Squat · Press</div>
+            <div class="yt-cta">Assistir Playlist →</div>
+          </div>
+        </a>
+
+        <div class="guide-tip" style="margin-top:16px;">
+          <strong>Como usar:</strong> pause o vídeo no ponto de maior velocidade (segundo pull no Clean/Snatch) e compare com a trajetória no BarTrack. A barra deve estar próxima ao corpo e o movimento deve ser verticalizado.
+        </div>
+      </section>
+
+      <div class="separator"></div>
+
+      <!-- SEÇÃO 10: Troubleshoot -->
+      <section class="guide-section" id="sec-troubleshoot">
+        <h2>10. Solução de Problemas</h2>
+
+        <div class="accordion-item">
+          <div class="accordion-header" onclick="toggleAccordion(this)">
+            Marcador não detectado
+            <span style="font-size:18px;color:var(--text-dim)">+</span>
+          </div>
+          <div class="accordion-body">
+            <ul>
+              <li><span>→</span> Verificar iluminação (ver seção 4)</li>
+              <li><span>→</span> Aumentar tamanho do marcador (mínimo 5×5cm)</li>
+              <li><span>→</span> Limpar lente da câmera</li>
+              <li><span>→</span> Verificar se marcador está plano e sem dobras</li>
+              <li><span>→</span> Testar: <code>python utils/generate_marker.py --id 0</code> e imprimir novamente</li>
+              <li><span>→</span> Reduzir distância câmera-barra (máx 5m)</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="accordion-item">
+          <div class="accordion-header" onclick="toggleAccordion(this)">
+            Velocidade inconsistente entre reps
+            <span style="font-size:18px;color:var(--text-dim)">+</span>
+          </div>
+          <div class="accordion-body">
+            <ul>
+              <li><span>→</span> Verificar se câmera está firme — vibração causa erro de escala por frame</li>
+              <li><span>→</span> Confirmar que o FPS configurado bate com o FPS real do vídeo</li>
+              <li><span>→</span> Medir o marcador impresso com régua e configurar <code>--marker-size</code> com precisão</li>
+              <li><span>→</span> Aumentar <code>SMOOTHING_W</code> em <code>core/tracker.py</code> (padrão: 5)</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="accordion-item">
+          <div class="accordion-header" onclick="toggleAccordion(this)">
+            Nenhuma rep detectada
+            <span style="font-size:18px;color:var(--text-dim)">+</span>
+          </div>
+          <div class="accordion-body">
+            <ul>
+              <li><span>→</span> Amplitude do movimento pode ser muito pequena — ajustar <code>MIN_FRAMES</code> em tracker.py</li>
+              <li><span>→</span> Marcador saindo do frame em algum momento (verificar enquadramento)</li>
+              <li><span>→</span> Ruído de background causando falsa detecção — melhorar iluminação</li>
+              <li><span>→</span> Movimento muito rápido para o FPS da câmera</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="accordion-item">
+          <div class="accordion-header" onclick="toggleAccordion(this)">
+            Trajetória com jitter (tremida)
+            <span style="font-size:18px;color:var(--text-dim)">+</span>
+          </div>
+          <div class="accordion-body">
+            <ul>
+              <li><span>→</span> Normal em FPS baixo (30fps) — aumentar para 60fps+</li>
+              <li><span>→</span> Aumentar <code>SMOOTHING_W</code> em tracker.py (ex: de 5 para 9)</li>
+              <li><span>→</span> Câmera instável — usar tripé com peso ou fixar na parede</li>
+              <li><span>→</span> Desativar estabilização eletrônica da câmera (distorce dados)</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="accordion-item">
+          <div class="accordion-header" onclick="toggleAccordion(this)">
+            Calibração incorreta (valores de velocidade absurdos)
+            <span style="font-size:18px;color:var(--text-dim)">+</span>
+          </div>
+          <div class="accordion-body">
+            <ul>
+              <li><span>→</span> Medir o marcador <strong>impresso</strong> com régua — não confiar no tamanho original</li>
+              <li><span>→</span> O campo "Tamanho do marcador" deve corresponder ao lado externo (incluindo borda branca)</li>
+              <li><span>→</span> A calibração ocorre no primeiro frame com marcador detectado — garantir boa detecção desde o início</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ── Accordion ─────────────────────────────────────────────────────────────────
+function toggleAccordion(header) {
+  const body   = header.nextElementSibling;
+  const icon   = header.querySelector('span');
+  const isOpen = body.classList.contains('open');
+  body.classList.toggle('open', !isOpen);
+  icon.textContent = isOpen ? '+' : '−';
+}
+
+// ── Checklist persistência ────────────────────────────────────────────────────
+function saveCheck(key, val) {
+  localStorage.setItem('bartrack_check_' + key, val ? '1' : '0');
+}
+
+document.querySelectorAll('#camera-checklist input[type=checkbox]').forEach(cb => {
+  const key = cb.id.replace('chk-', '');
+  const saved = localStorage.getItem('bartrack_check_' + key);
+  if (saved === '1') cb.checked = true;
+});
+
+// ── TOC scroll spy ────────────────────────────────────────────────────────────
+const tocLinks = document.querySelectorAll('.guide-toc a');
+const sections = document.querySelectorAll('.guide-section');
+
+function updateTOC() {
+  let current = '';
+  sections.forEach(sec => {
+    if (sec.getBoundingClientRect().top <= 120) current = sec.id;
+  });
+  tocLinks.forEach(a => {
+    a.classList.toggle('active', a.getAttribute('href') === '#' + current);
+  });
+}
+
+window.addEventListener('scroll', updateTOC, { passive: true });
+updateTOC();
+</script>
+{% endblock %}

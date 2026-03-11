@@ -1,0 +1,12 @@
+opencv-python
+opencv-contrib-python
+numpy
+pandas
+matplotlib
+scipy
+Pillow
+flask
+plotly
+reportlab
+kaleido
+libopenh264

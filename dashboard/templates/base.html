@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}BarTrack{% endblock %} — VBT</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <!-- Plotly -->
+  <script src="https://cdn.plot.ly/plotly-2.27.0.min.js" defer></script>
+
+  <!-- Main CSS -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+
+  {% block head_extra %}{% endblock %}
+</head>
+<body>
+
+<!-- ── Sidebar Overlay (mobile) ─────────────────────────────────────────── -->
+<div class="sidebar-overlay" id="sidebar-overlay" onclick="closeSidebar()"></div>
+
+<!-- ── Sidebar ───────────────────────────────────────────────────────────── -->
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-logo">
+    <span class="logo-text">BARTRACK</span>
+    <span class="logo-sub">velocity-based training</span>
+  </div>
+
+  <nav class="sidebar-nav">
+    <span class="nav-section-label">Treino</span>
+
+    <a href="{{ url_for('capture.index') }}"
+       class="nav-link {% if request.blueprint == 'capture' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/>
+      </svg>
+      Nova Sessão
+    </a>
+
+    <a href="{{ url_for('sessions.index') }}"
+       class="nav-link {% if request.blueprint == 'sessions' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/>
+        <rect x="9" y="3" width="6" height="4" rx="1"/>
+        <path d="M9 12h6M9 16h4"/>
+      </svg>
+      Sessões
+    </a>
+
+    <a href="{{ url_for('compare.index') }}"
+       class="nav-link {% if request.blueprint == 'compare' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M18 20V10M12 20V4M6 20v-6"/>
+      </svg>
+      Comparativo
+    </a>
+
+    <span class="nav-section-label" style="margin-top:8px;">Recursos</span>
+
+    <a href="{{ url_for('guide.index') }}"
+       class="nav-link {% if request.blueprint == 'guide' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/>
+      </svg>
+      Guia de Uso
+    </a>
+  </nav>
+
+  <div class="sidebar-footer">
+    <div class="version text-dim">BarTrack v2.0</div>
+    <div style="margin-top:8px;font-size:10px;color:var(--text-dim);line-height:1.5;">
+      <div style="font-weight:700;color:var(--accent);letter-spacing:1px;">MD DataOps</div>
+      <div>Matheus Diniz</div>
+      <div>CNPJ: 64.754.714/0001-78</div>
+    </div>
+    <div style="margin-top:10px;font-size:9px;color:var(--text-dim);opacity:0.6;line-height:1.6;">
+      Python · Flask · OpenCV<br>
+      Plotly.js · ReportLab
+    </div>
+  </div>
+</aside>
+
+<!-- ── Main Content ───────────────────────────────────────────────────────── -->
+<div class="main-content">
+
+  <!-- Mobile top bar -->
+  <div style="display:flex;align-items:center;gap:12px;padding:12px 20px;background:var(--bg-panel);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:50;" class="mobile-topbar">
+    <button class="menu-toggle" onclick="toggleSidebar()" aria-label="Menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M3 12h18M3 6h18M3 18h18"/>
+      </svg>
+    </button>
+    <span style="font-family:var(--font-display);font-size:20px;font-weight:900;color:var(--accent);letter-spacing:3px;">BARTRACK</span>
+  </div>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div style="padding:12px 40px;">
+        {% for category, message in messages %}
+          <div class="badge badge-{{ 'ok' if category == 'success' else 'err' if category == 'error' else 'info' }}"
+               style="margin-bottom:8px;display:flex;width:fit-content;">
+            {{ message }}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  {% block content %}{% endblock %}
+</div>
+
+<!-- ── Bottom Navigation (Mobile) ────────────────────────────────────────── -->
+<nav class="bottom-nav">
+  <a href="{{ url_for('capture.index') }}"
+     class="bottom-nav-link {% if request.blueprint == 'capture' %}active{% endif %}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/>
+    </svg>
+    Nova
+  </a>
+  <a href="{{ url_for('sessions.index') }}"
+     class="bottom-nav-link {% if request.blueprint == 'sessions' %}active{% endif %}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/>
+      <rect x="9" y="3" width="6" height="4" rx="1"/>
+    </svg>
+    Sessões
+  </a>
+  <a href="{{ url_for('compare.index') }}"
+     class="bottom-nav-link {% if request.blueprint == 'compare' %}active{% endif %}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M18 20V10M12 20V4M6 20v-6"/>
+    </svg>
+    Comparar
+  </a>
+  <a href="{{ url_for('guide.index') }}"
+     class="bottom-nav-link {% if request.blueprint == 'guide' %}active{% endif %}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/>
+    </svg>
+    Guia
+  </a>
+</nav>
+
+<!-- ── Confirm Delete Modal ───────────────────────────────────────────────── -->
+<div class="modal-backdrop" id="confirm-modal">
+  <div class="modal">
+    <div class="modal-title text-red">Excluir Sessão</div>
+    <div class="modal-body">
+      Tem certeza? A sessão será movida para a lixeira e poderá ser recuperada manualmente.
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
+      <button class="btn btn-danger" id="confirm-delete-btn">Excluir</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Sidebar toggle ──────────────────────────────────────────────────────────
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('sidebar-overlay').classList.toggle('open');
+}
+function closeSidebar() {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('sidebar-overlay').classList.remove('open');
+}
+
+// ── Modal helpers ───────────────────────────────────────────────────────────
+let _pendingDeleteId = null;
+
+function confirmDelete(sessionId) {
+  _pendingDeleteId = sessionId;
+  document.getElementById('confirm-modal').classList.add('open');
+}
+
+function closeModal() {
+  _pendingDeleteId = null;
+  document.getElementById('confirm-modal').classList.remove('open');
+}
+
+document.getElementById('confirm-delete-btn').addEventListener('click', async () => {
+  if (!_pendingDeleteId) return;
+  const res = await fetch(`/api/sessions/${_pendingDeleteId}`, { method: 'DELETE' });
+  if (res.ok) {
+    window.location.href = '/sessions';
+  } else {
+    const data = await res.json();
+    alert(data.error || 'Erro ao excluir sessão.');
+  }
+  closeModal();
+});
+
+// ── Stagger card animations ─────────────────────────────────────────────────
+document.querySelectorAll('.kpi-card, .session-card, .card').forEach((el, i) => {
+  el.style.animationDelay = `${i * 40}ms`;
+});
+
+// Hide mobile top bar on desktop
+if (window.innerWidth >= 1024) {
+  document.querySelectorAll('.mobile-topbar').forEach(el => el.style.display = 'none');
+}
+</script>
+
+{% block scripts %}{% endblock %}
+</body>
+</html>

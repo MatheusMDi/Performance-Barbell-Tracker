@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block title %}Sessões{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">SESSÕES</h1>
+    <p class="page-subtitle">
+      {{ stats.total_sessions or 0 }} sessões · {{ stats.total_reps or 0 }} reps no total
+    </p>
+  </div>
+  <a href="{{ url_for('capture.index') }}" class="btn btn-primary">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 5v14M5 12h14"/></svg>
+    Nova Sessão
+  </a>
+</div>
+
+{% if error %}
+<div class="page-body">
+  <div class="badge badge-err">{{ error }}</div>
+</div>
+{% else %}
+
+<!-- Filtros -->
+<div class="filters-bar">
+  <div class="filter-group">
+    <label>Movimento</label>
+    <select class="form-control" onchange="applyFilter('movement', this.value)" style="min-width:160px">
+      <option value="">Todos</option>
+      {% for m in all_movements %}
+        <option value="{{ m }}" {% if filters.movement == m %}selected{% endif %}>{{ m }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="filter-group">
+    <label>Atleta</label>
+    <select class="form-control" onchange="applyFilter('athlete', this.value)" style="min-width:140px">
+      <option value="">Todos</option>
+      {% for a in all_athletes %}
+        <option value="{{ a }}" {% if filters.athlete == a %}selected{% endif %}>{{ a }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="filter-group">
+    <label>De</label>
+    <input type="date" class="form-control" value="{{ filters.date_from }}"
+           onchange="applyFilter('date_from', this.value)" style="max-width:140px">
+  </div>
+  <div class="filter-group">
+    <label>Até</label>
+    <input type="date" class="form-control" value="{{ filters.date_to }}"
+           onchange="applyFilter('date_to', this.value)" style="max-width:140px">
+  </div>
+  <div class="filter-group">
+    <label>Ordenar</label>
+    <select class="form-control" onchange="applyFilter('sort', this.value)">
+      <option value="recent"       {% if filters.sort == 'recent' %}selected{% endif %}>Mais recentes</option>
+      <option value="velocity_desc"{% if filters.sort == 'velocity_desc' %}selected{% endif %}>Maior velocidade</option>
+      <option value="reps_desc"    {% if filters.sort == 'reps_desc' %}selected{% endif %}>Mais reps</option>
+    </select>
+  </div>
+</div>
+
+<div class="page-body">
+  {% if sessions %}
+    <div style="display:flex;flex-direction:column;gap:10px">
+      {% for s in sessions %}
+      <div class="session-card" onclick="location.href='/sessions/{{ s.id }}'"
+           style="animation-delay:{{ loop.index0 * 40 }}ms">
+        <!-- Badge grupo -->
+        <div>
+          <span class="session-badge badge-{{ s.movement_group }}">
+            {{ 'LPO' if s.movement_group == 'lpo' else 'FORÇA' if s.movement_group == 'forca' else 'CF' }}
+          </span>
+          {% if s.is_pr %}
+            <div class="badge badge-ok mt-4" style="font-size:9px;padding:2px 6px">PR</div>
+          {% endif %}
+        </div>
+
+        <!-- Info -->
+        <div class="session-info">
+          <div class="movement-name">{{ s.movement }}</div>
+          <div class="session-meta">
+            {{ s.weight_kg }}kg
+            {% if s.athlete %} · {{ s.athlete }}{% endif %}
+            · {{ s.reps }} reps
+            · {{ s.recorded_at[:10] if s.recorded_at else '—' }}
+            {{ s.recorded_at[11:16] if s.recorded_at else '' }}
+          </div>
+        </div>
+
+        <!-- Sparkline -->
+        <div style="display:flex;align-items:center">
+          <svg class="sparkline" width="80" height="28" id="spark-{{ s.id }}"></svg>
+        </div>
+
+        <!-- Velocidade pico -->
+        <div class="session-velocity">
+          {{ '%.2f'|format(s.peak_velocity) }}
+          <span class="vel-label">m/s pico</span>
+        </div>
+
+        <!-- Ações -->
+        <div class="session-actions" onclick="event.stopPropagation()">
+          <a href="/sessions/{{ s.id }}" class="btn btn-ghost btn-sm" title="Ver detalhes">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+            </svg>
+          </a>
+          <button class="btn btn-danger btn-sm" onclick="confirmDelete('{{ s.id }}')" title="Excluir">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
+        <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/>
+        <rect x="9" y="3" width="6" height="4" rx="1"/>
+        <path d="M9 12h6M9 16h4"/>
+      </svg>
+      <h3>Nenhuma sessão encontrada</h3>
+      <p style="font-size:13px;margin-top:8px">
+        {% if filters.movement or filters.athlete %}
+          Tente remover os filtros ou
+        {% endif %}
+        <a href="{{ url_for('capture.index') }}" class="text-accent">grave sua primeira sessão</a>.
+      </p>
+    </div>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Filtros via query string
+const currentUrl = new URL(window.location.href);
+function applyFilter(key, value) {
+  if (value) currentUrl.searchParams.set(key, value);
+  else currentUrl.searchParams.delete(key);
+  window.location.href = currentUrl.toString();
+}
+
+// Sparklines simples
+document.querySelectorAll('[id^="spark-"]').forEach(svg => {
+  // Apenas placeholder visual — sparkline real precisaria de dados por rep
+  const w = 80, h = 28;
+  const pts = Array.from({length: 5}, () => Math.random());
+  const max = Math.max(...pts), min = Math.min(...pts);
+  const scale = v => h - 4 - ((v - min) / (max - min + 0.001)) * (h - 8);
+  const xStep = w / (pts.length - 1);
+  const d = pts.map((v, i) => `${i === 0 ? 'M' : 'L'}${i * xStep},${scale(v)}`).join(' ');
+  svg.innerHTML = `<path d="${d}" fill="none" stroke="var(--accent)" stroke-width="1.5" opacity="0.6"/>`;
+});
+</script>
+{% endblock %}

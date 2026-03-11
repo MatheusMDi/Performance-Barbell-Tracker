@@ -1,0 +1,681 @@
+{% extends "base.html" %}
+{% block title %}{{ session.movement }} — Sessão{% endblock %}
+
+{% block content %}
+
+<!-- ── Page header ─────────────────────────────────────────────────────────── -->
+<div class="sd-page-header">
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap;">
+    <a href="{{ url_for('sessions.index') }}" class="btn btn-ghost btn-sm">← Sessões</a>
+    <span class="session-badge badge-{{ session.movement_group }}">
+      {{ 'LPO' if session.movement_group == 'lpo' else 'FORÇA' if session.movement_group == 'forca' else 'CF' }}
+    </span>
+    {% if session.is_pr %}
+      <span class="badge badge-ok">PERSONAL RECORD</span>
+    {% endif %}
+  </div>
+  <h1 class="page-title">{{ session.movement | upper }}</h1>
+  <p class="page-subtitle">
+    {{ session.weight_kg }}kg
+    {% if session.athlete %} · {{ session.athlete }}{% endif %}
+    · {{ session.recorded_at[:10] if session.recorded_at else '' }}
+    {{ session.recorded_at[11:16] if session.recorded_at else '' }}
+    · {{ session.reps | length }} reps · {{ session.fps | int }} fps
+  </p>
+</div>
+
+<!-- ── Tab navigation bar ──────────────────────────────────────────────────── -->
+<div class="tab-bar">
+  <button class="tab-btn active" data-tab="overview">Visão Geral</button>
+  <button class="tab-btn" data-tab="metrics">Métricas</button>
+  <button class="tab-btn" data-tab="video">Vídeo</button>
+  <button class="tab-btn" data-tab="reps">Reps</button>
+</div>
+
+<!-- ── Main body (filled by JS) ───────────────────────────────────────────── -->
+<div id="page-body" class="sd-body">
+
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       TAB 1 — VISÃO GERAL
+       ═══════════════════════════════════════════════════════════════════════ -->
+  <div id="tab-overview" class="tab-content">
+
+    <!-- KPI Grid — pre-rendered by Jinja, enriched by JS -->
+    <div class="kpi-grid mb-24">
+      <div class="kpi-card card-accent">
+        <div class="kpi-value" id="kpi-peak-val"
+             style="color:{{ session.session_velocity_zone.color if session.session_velocity_zone else 'var(--accent)' }}">
+          {{ '%.3f'|format(session.session_peak_velocity or 0) }}
+        </div>
+        <div class="kpi-label">Velocidade Pico (m/s)</div>
+        <div id="kpi-peak-sub" style="font-size:9px;color:var(--text-dim);margin-top:2px;"></div>
+        <div id="kpi-peak-zone" style="font-size:10px;margin-top:4px;
+             color:{{ session.session_velocity_zone.color if session.session_velocity_zone else 'var(--accent)' }}">
+          {% if session.session_velocity_zone %}{{ session.session_velocity_zone.zone }}{% endif %}
+        </div>
+        {% if session.is_pr %}<div class="kpi-badge pr">PR</div>{% endif %}
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-value blue" id="kpi-mean-val">
+          {{ '%.3f'|format(session.session_mean_velocity or 0) }}
+        </div>
+        <div class="kpi-label">Velocidade Média (m/s)</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-value" id="kpi-rom-val">
+          {{ '%.1f'|format(session.session_mean_rom or 0) }}
+        </div>
+        <div class="kpi-label">Amplitude Média (cm)</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-value blue" id="kpi-dev-val">
+          {{ '%.1f'|format(session.session_mean_deviation or 0) }}
+        </div>
+        <div class="kpi-label">Desvio Lateral Médio (mm)</div>
+      </div>
+    </div>
+
+    <!-- Secondary KPIs -->
+    <div class="flex gap-12 mb-24" style="flex-wrap:wrap;">
+      <div class="card" style="padding:12px 20px;">
+        <div class="label-xs">Total de Reps</div>
+        <div style="font-family:var(--font-display);font-size:24px;font-weight:800;color:var(--text-primary);">
+          {{ session.reps | length }}
+        </div>
+      </div>
+      <div class="card" style="padding:12px 20px;">
+        <div class="label-xs">Consistência</div>
+        <div style="font-family:var(--font-display);font-size:24px;font-weight:800;color:var(--accent);">
+          {{ session.consistency }}%
+        </div>
+      </div>
+      <div class="card" style="padding:12px 20px;">
+        <div class="label-xs">FPS</div>
+        <div style="font-family:var(--font-display);font-size:24px;font-weight:800;color:var(--text-dim);">
+          {{ session.fps | int }}
+        </div>
+      </div>
+      {% if session.reps and session.reps[0].estimated_1rm %}
+      <div class="card" style="padding:12px 20px;">
+        <div class="label-xs">1RM Estimado</div>
+        <div style="font-family:var(--font-display);font-size:24px;font-weight:800;color:var(--accent);">
+          {{ '%.1f'|format(session.reps | map(attribute='estimated_1rm') | max) }} kg
+        </div>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Overview charts — 2 column -->
+    <div class="charts-row-2 mb-24">
+      <div class="chart-box">
+        <div class="chart-box-header">
+          <div>
+            <div class="chart-box-title">Velocidade Pico por Repetição</div>
+            <div class="chart-box-subtitle">Queda progressiva indica fadiga. Cores por zona VBT.</div>
+          </div>
+        </div>
+        <div class="chart-container" id="chart-overview-velocity"></div>
+      </div>
+
+      <div class="chart-box">
+        <div class="chart-box-header">
+          <div>
+            <div class="chart-box-title">Trajetória da Barra</div>
+            <div class="chart-box-subtitle">Reps sobrepostas — trajetória ideal é vertical.</div>
+          </div>
+        </div>
+        <div class="chart-container" id="chart-overview-path"></div>
+      </div>
+    </div>
+
+  </div><!-- /tab-overview -->
+
+
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       TAB 2 — MÉTRICAS
+       ═══════════════════════════════════════════════════════════════════════ -->
+  <div id="tab-metrics" class="tab-content hidden">
+
+    <!-- Metrics toolbar -->
+    <div class="metrics-toolbar mb-20">
+      <div class="filter-group">
+        <label class="filter-label">Reps exibidas</label>
+        <div class="rep-chips" id="rep-filter"></div>
+      </div>
+      <div class="filter-group">
+        <label class="filter-label">Zonas VBT</label>
+        <label class="sd-switch">
+          <input type="checkbox" id="toggle-zones" checked>
+          <span class="sd-slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <!-- 6-chart grid -->
+    <div class="metrics-grid">
+
+      <!-- Chart 1: Timeline (full width) -->
+      <div class="chart-box chart-full">
+        <div class="chart-box-header">
+          <div>
+            <div class="chart-box-title">Velocidade da Barra — Timeline Completa</div>
+            <div class="chart-box-subtitle">Velocidade frame a frame durante toda a sessão. Cada rep destacada.</div>
+          </div>
+        </div>
+        <div class="chart-container" id="chart-velocity-timeline"></div>
+      </div>
+
+      <!-- Chart 2: Peak velocity bars -->
+      <div class="chart-box">
+        <div class="chart-box-header">
+          <div>
+            <div class="chart-box-title">Velocidade Pico por Rep</div>
+            <div class="chart-box-subtitle">Linha tracejada = tendência da série.</div>
+          </div>
+        </div>
+        <div class="chart-container" id="chart-peak-velocity"></div>
+      </div>
+
+      <!-- Chart 3: ROM -->
+      <div class="chart-box">
+        <div class="chart-box-header">
+          <div>
+            <div class="chart-box-title">Amplitude de Movimento</div>
+            <div class="chart-box-subtitle">Amplitude reduzida pode indicar fadiga ou ajuste técnico.</div>
+          </div>
+        </div>
+        <div class="chart-container" id="chart-rom"></div>
+      </div>
+
+      <!-- Chart 4: Deviation -->
+      <div class="chart-box">
+        <div class="chart-box-header">
+          <div>
+            <div class="chart-box-title">Desvio Lateral da Barra</div>
+            <div class="chart-box-subtitle">Abaixo de 15mm = excelente. Acima de 25mm = atenção técnica.</div>
+          </div>
+        </div>
+        <div class="chart-container" id="chart-deviation"></div>
+      </div>
+
+      <!-- Chart 5: Path overlay -->
+      <div class="chart-box">
+        <div class="chart-box-header">
+          <div>
+            <div class="chart-box-title">Trajetória — Reps Sobrepostas</div>
+            <div class="chart-box-subtitle">Trajetória ideal é vertical. Dispersão = variação técnica.</div>
+          </div>
+        </div>
+        <div class="chart-container" id="chart-path"></div>
+      </div>
+
+      <!-- Chart 6: Phases -->
+      <div class="chart-box">
+        <div class="chart-box-header">
+          <div>
+            <div class="chart-box-title">Fases de Movimento por Rep</div>
+            <div class="chart-box-subtitle">Concêntrico = fase de força. Excêntrico = fase de controle.</div>
+          </div>
+        </div>
+        <div class="chart-container" id="chart-phases"></div>
+      </div>
+
+    </div><!-- /metrics-grid -->
+
+  </div><!-- /tab-metrics -->
+
+
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       TAB 3 — VÍDEO
+       ═══════════════════════════════════════════════════════════════════════ -->
+  <div id="tab-video" class="tab-content hidden">
+    <div class="video-section-grid">
+
+      <div class="video-player-wrap">
+        <div id="video-status">
+          <div style="display:flex;align-items:center;justify-content:center;
+                      min-height:240px;color:var(--text-dim);">
+            <span style="font-size:11px;font-family:var(--font-mono);">Verificando vídeo...</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="video-controls-panel" id="video-controls" style="display:none;">
+        <div class="filter-label" style="margin-bottom:6px;">Velocidade</div>
+        <div class="speed-btns">
+          <button onclick="setPlaybackSpeed(0.25)">0.25×</button>
+          <button onclick="setPlaybackSpeed(0.5)">0.5×</button>
+          <button class="active" onclick="setPlaybackSpeed(1)">1×</button>
+          <button onclick="setPlaybackSpeed(2)">2×</button>
+        </div>
+        <label style="margin-top:14px;display:flex;align-items:center;gap:6px;
+                      font-size:12px;color:var(--text-dim);cursor:pointer;">
+          <input type="checkbox" id="video-loop"> Loop
+        </label>
+        <a id="btn-download-video" class="btn btn-ghost btn-sm"
+           style="margin-top:16px;display:inline-block;">
+          ↓ Download
+        </a>
+      </div>
+
+    </div>
+  </div><!-- /tab-video -->
+
+
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       TAB 4 — REPS
+       ═══════════════════════════════════════════════════════════════════════ -->
+  <div id="tab-reps" class="tab-content hidden">
+
+    <div class="table-toolbar mb-16">
+      <div class="label-xs">Tabela Detalhada de Reps</div>
+      <button onclick="openMetricsDictionary()" class="btn btn-ghost btn-sm">
+        📖 Dicionário de Métricas
+      </button>
+    </div>
+
+    <div style="overflow-x:auto;">
+      <table class="rep-table">
+        <thead>
+          <tr>
+            <th>Rep</th>
+            <th>V.Pico</th>
+            <th>V.Média</th>
+            <th>V.Conc.</th>
+            <th>V.Exc.</th>
+            <th>Amplit.(cm)</th>
+            <th>Desvio(mm)</th>
+            <th>Dur.(s)</th>
+            <th>F.Pico(N)</th>
+            <th>1RM Est.(kg)</th>
+            <th>Zona</th>
+          </tr>
+        </thead>
+        <tbody id="rep-tbody">
+          <tr>
+            <td colspan="11" style="text-align:center;color:#444;padding:20px;">
+              Carregando...
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+  </div><!-- /tab-reps -->
+
+</div><!-- /page-body -->
+
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     MODALS
+     ═══════════════════════════════════════════════════════════════════════════ -->
+
+<!-- Metrics dictionary modal -->
+<div id="metrics-dict-modal" class="modal-overlay hidden" onclick="closeModal('metrics-dict-modal')">
+  <div class="modal-box" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <h2 style="font-family:'Barlow Condensed',sans-serif;font-size:22px;
+                 color:var(--accent);letter-spacing:2px;">
+        Dicionário de Métricas
+      </h2>
+      <button class="modal-close" onclick="closeModal('metrics-dict-modal')">✕</button>
+    </div>
+    <div id="metrics-dict-body" class="modal-scroll"></div>
+  </div>
+</div>
+
+
+<style>
+/* ── Page structure ── */
+.sd-page-header {
+  padding: 24px 40px 0;
+}
+.sd-body {
+  padding: 24px 40px;
+}
+
+/* ── Tab bar ── */
+.tab-bar {
+  display: flex;
+  gap: 0;
+  padding: 0 40px;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  background: var(--bg-deep);
+  z-index: 40;
+  overflow-x: auto;
+}
+.tab-btn {
+  padding: 11px 20px;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+  transition: all .15s;
+  white-space: nowrap;
+  margin-bottom: -1px;
+  letter-spacing: 0.5px;
+}
+.tab-btn.active  { color: var(--accent); border-bottom-color: var(--accent); }
+.tab-btn:hover   { color: var(--text-primary); }
+
+/* ── Hidden util ── */
+.hidden { display: none !important; }
+
+/* ── Chart grid layouts ── */
+.charts-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.metrics-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+.metrics-grid .chart-full { grid-column: 1 / -1; }
+@media (max-width: 1024px) {
+  .metrics-grid, .charts-row-2 { grid-template-columns: 1fr; }
+}
+
+/* ── Chart box ── */
+.chart-box {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 20px;
+  position: relative;
+}
+.chart-box-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.chart-box-title {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.chart-box-subtitle {
+  font-size: 10px;
+  color: var(--text-dim);
+  margin-top: 3px;
+  font-family: var(--font-mono);
+}
+.chart-container {
+  min-height: 280px;
+  width: 100%;
+}
+.btn-expand {
+  flex-shrink: 0;
+  margin-left: 8px;
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  border-radius: 4px;
+  padding: 3px 7px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.btn-expand:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ── Metrics toolbar ── */
+.metrics-toolbar {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.filter-group { display: flex; flex-direction: column; gap: 6px; }
+.filter-label {
+  font-size: 10px;
+  color: var(--text-dim);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  font-family: var(--font-mono);
+}
+.rep-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip {
+  padding: 4px 10px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+  transition: all .12s;
+}
+.chip.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(232,255,0,0.08);
+}
+.chip-all.active { background: rgba(232,255,0,0.15); font-weight: bold; }
+
+/* ── Toggle switch ── */
+.sd-switch {
+  position: relative;
+  display: inline-block;
+  width: 36px;
+  height: 20px;
+}
+.sd-switch input { opacity: 0; width: 0; height: 0; }
+.sd-slider {
+  position: absolute;
+  cursor: pointer;
+  inset: 0;
+  background: var(--border);
+  border-radius: 20px;
+  transition: .15s;
+}
+.sd-slider:before {
+  content: '';
+  position: absolute;
+  height: 14px;
+  width: 14px;
+  left: 3px;
+  bottom: 3px;
+  background: #fff;
+  border-radius: 50%;
+  transition: .15s;
+}
+.sd-switch input:checked + .sd-slider { background: var(--accent); }
+.sd-switch input:checked + .sd-slider:before { transform: translateX(16px); }
+
+/* ── Video section ── */
+.video-section-grid {
+  display: grid;
+  grid-template-columns: 1fr 200px;
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 768px) {
+  .video-section-grid { grid-template-columns: 1fr; }
+}
+.video-player-wrap  { min-height: 240px; }
+.video-controls-panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+}
+.video-generate-prompt { text-align: center; padding: 48px 20px; }
+.speed-btns { display: flex; gap: 5px; margin-top: 6px; }
+.speed-btns button {
+  padding: 5px 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+.speed-btns button.active,
+.speed-btns button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ── Rep table toolbar ── */
+.table-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* ── Rep table ── */
+.rep-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-family: var(--font-mono);
+}
+.rep-table th {
+  padding: 10px 12px;
+  text-align: left;
+  background: var(--bg-card);
+  color: var(--text-dim);
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.rep-table td { padding: 9px 12px; border-bottom: 1px solid #1a1a22; }
+.td-num    { text-align: right; }
+.td-center { text-align: center; }
+.row-pr td      { background: rgba(232,255,0,0.05); }
+.row-fatigue td { background: rgba(255,45,45,0.05); }
+.zone-badge {
+  border: 1px solid;
+  border-radius: 12px;
+  padding: 2px 8px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.rep-table tr:hover td { background: rgba(255,255,255,0.02); }
+
+/* ── Skeleton loading — CSS ::before, never overwrites Plotly container ── */
+.chart-container { position: relative; }
+
+.chart-box.is-loading .chart-container::before {
+  content: '';
+  display: block;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255,255,255,0.04) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  border-radius: 6px;
+  pointer-events: none;
+  z-index: 1;
+  min-height: 280px;
+}
+@keyframes shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* ── Modals ── */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.8);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.modal-overlay.hidden { display: none !important; }
+.modal-box {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 24px;
+  max-width: 600px;
+  width: 100%;
+  max-height: 85vh;
+  overflow-y: auto;
+  position: relative;
+}
+.modal-xl  { max-width: 90vw; max-height: 90vh; }
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.modal-close {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  cursor: pointer;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.modal-close:hover { border-color: var(--accent); color: var(--accent); }
+.modal-scroll { max-height: calc(85vh - 100px); overflow-y: auto; }
+
+/* ── Dictionary styles ── */
+.dict-entry  { padding: 4px 0 12px; }
+.dict-header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.dict-icon   { font-size: 20px; }
+.dict-col    {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 1px;
+}
+.dict-what  { font-size: 12px; color: var(--text-primary); margin-bottom: 6px; }
+.dict-how   { font-size: 11px; color: var(--text-dim); line-height: 1.7; }
+.dict-ref   {
+  margin-top: 6px;
+  font-size: 11px;
+  color: #a78bfa;
+  font-family: var(--font-mono);
+}
+.dict-divider { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
+
+/* ── Misc ── */
+.mb-16 { margin-bottom: 16px; }
+.mb-20 { margin-bottom: 20px; }
+.mb-24 { margin-bottom: 24px; }
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+<script>
+  const SESSION_ID = "{{ session.id }}";
+</script>
+{% endblock %}
